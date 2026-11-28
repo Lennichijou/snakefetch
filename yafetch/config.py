@@ -34,6 +34,48 @@ def config_path(explicit: str | None) -> Path | None:
     return base / "yafetch" / "config.toml"
 
 
+def _copy_bool(raw: dict, cfg: dict, key: str) -> None:
+    if isinstance(raw.get(key), bool):
+        cfg[key] = raw[key]
+
+
+def _copy_separator(raw: dict, cfg: dict) -> None:
+    separator = raw.get("separator")
+    if isinstance(separator, str):
+        cfg["separator"] = separator
+
+
+def _copy_accent(raw: dict, cfg: dict) -> None:
+    accent = raw.get("accent")
+    if accent is None:
+        return
+    if isinstance(accent, str) and accent.lower() in PALETTE:
+        cfg["accent"] = accent.lower()
+        return
+    print(f"yafetch: unknown color '{accent}', expected one of: {', '.join(PALETTE)}",
+          file=sys.stderr)
+
+
+def _copy_modules(raw: dict, cfg: dict) -> None:
+    modules = raw.get("modules")
+    if not isinstance(modules, list):
+        return
+    valid = [m for m in modules if isinstance(m, str) and m in ALL_MODULES]
+    unknown = [m for m in modules if m not in valid]
+    if unknown:
+        print(f"yafetch: unknown modules ignored: {', '.join(map(str, unknown))}; "
+              f"valid: {', '.join(ALL_MODULES)}", file=sys.stderr)
+    cfg["modules"] = [m for m in ALL_MODULES if m in set(valid)]
+
+
+def _copy_hide_disks(raw: dict, cfg: dict) -> None:
+    hide_disks = raw.get("hide_disks")
+    if not isinstance(hide_disks, list):
+        return
+    items = [str(item) for item in hide_disks]
+    cfg["hide_disks"] = [item.upper() for item in items] if os.name == "nt" else items
+
+
 def load(explicit: str | None) -> dict:
     cfg = dict(DEFAULTS)
     cfg["modules"] = list(ALL_MODULES)
@@ -51,40 +93,10 @@ def load(explicit: str | None) -> dict:
         print(f"yafetch: bad config {path}: {exc}", file=sys.stderr)
         return cfg
 
-    accent = raw.get("accent")
-    if accent is None:
-        pass
-    elif isinstance(accent, str) and accent.lower() in PALETTE:
-        cfg["accent"] = accent.lower()
-    else:
-        print(f"yafetch: unknown color '{accent}', expected one of: {', '.join(PALETTE)}",
-              file=sys.stderr)
-
-    bold = raw.get("bold")
-    if isinstance(bold, bool):
-        cfg["bold"] = bold
-
-    separator = raw.get("separator")
-    if isinstance(separator, str):
-        cfg["separator"] = separator
-
-    swatch = raw.get("show_swatch")
-    if isinstance(swatch, bool):
-        cfg["show_swatch"] = swatch
-
-    modules = raw.get("modules")
-    if isinstance(modules, list):
-        unknown = [m for m in modules if not isinstance(m, str) or m not in ALL_MODULES]
-        if unknown:
-            print(f"yafetch: unknown modules ignored: {', '.join(map(str, unknown))}; "
-                  f"valid: {', '.join(ALL_MODULES)}", file=sys.stderr)
-        wanted = {m for m in modules if isinstance(m, str) and m in ALL_MODULES}
-        cfg["modules"] = [m for m in ALL_MODULES if m in wanted]
-
-    hide_disks = raw.get("hide_disks")
-    if isinstance(hide_disks, list):
-        cfg["hide_disks"] = [str(item) for item in hide_disks]
-        if os.name == "nt":
-            cfg["hide_disks"] = [item.upper() for item in cfg["hide_disks"]]
-
+    _copy_accent(raw, cfg)
+    _copy_bool(raw, cfg, "bold")
+    _copy_separator(raw, cfg)
+    _copy_bool(raw, cfg, "show_swatch")
+    _copy_modules(raw, cfg)
+    _copy_hide_disks(raw, cfg)
     return cfg

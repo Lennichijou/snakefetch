@@ -7,10 +7,10 @@ from concurrent.futures import ThreadPoolExecutor
 from . import color, config
 from . import core
 
-if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() not in ("utf-8", "utf8"):
-    sys.stdout.reconfigure(errors="replace")  # legacy consoles (cp866/cp1251) can't encode █
 
-_JOBS = {}  # filled in _gather(): provider-dependent
+def _configure_stdout() -> None:
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() not in ("utf-8", "utf8"):
+        sys.stdout.reconfigure(errors="replace")
 
 
 def _gather(provider, wanted: list[str]) -> dict[str, object]:
@@ -47,64 +47,75 @@ def _hidden_disk(item: tuple[str, str, str], hidden: set[str]) -> bool:
     return device in hidden or mount in hidden
 
 
-def _render(info: dict, cfg: dict, no_color: bool):
-    if no_color:
-        label = lambda text: f"{text}{cfg['separator']}"  # noqa: E731
-    else:
-        accent = color.resolve(cfg["accent"])
-        bold = "\033[1m" if cfg["bold"] else ""
-
-        def label(text):
-            return f"{accent}{bold}{text}\033[0m{cfg['separator']}"
-
-    header = "" if no_color else color.resolve(cfg["accent"])
-    header_bold = "\033[1m" if header and cfg["bold"] else ""
-
-    print("")
-    print(f"{header}{header_bold}{info['username']}@{info['hostname']}")
-    print("=" * len(f"{info['username']}@{info['hostname']}"))
-
-    print(f"{label('OS')}{info['os_name']}")
-    print(f"{label('Kernel')}{info['kernel']}")
-
+def _collect_rows(info: dict, cfg: dict) -> list[tuple[str, object]]:
+    rows: list[tuple[str, object]] = [
+        ("OS", info["os_name"]),
+        ("Kernel", info["kernel"]),
+    ]
     if info.get("shell_info"):
-        print(f"{label('Shell')}{info['shell_info']}")
-
-    print(f"{label('Python Version')}{info['py_version']}")
-    print(f"{label('Uptime')}{info['uptime']}")
-
+        rows.append(("Shell", info["shell_info"]))
+    rows.append(("Python Version", info["py_version"]))
+    rows.append(("Uptime", info["uptime"]))
     if info.get("mb_vendor") is not None:
-        print(f"{label('Mainboard Vendor')}{info['mb_vendor']}")
+        rows.append(("Mainboard Vendor", info["mb_vendor"]))
     if info.get("mb_name") is not None:
-        print(f"{label('Mainboard Model Name')}{info['mb_name']}")
-
-    print(f"{label('CPU')}{info['cpu']}")
-
+        rows.append(("Mainboard Model Name", info["mb_name"]))
+    rows.append(("CPU", info["cpu"]))
     if info.get("gpu") is not None:
-        print(f"{label('GPU')}{info['gpu']}")
-
-    print(f"{label('RAM')}{info['ram']}")
+        rows.append(("GPU", info["gpu"]))
+    rows.append(("RAM", info["ram"]))
 
     hidden = set(cfg["hide_disks"])
-    for item in info.get("disks", []):
-        if not _hidden_disk(item, hidden):
-            name = f"Disk ({item[0]})"
-            print(f"{label(name)}{item[2]}")
+    for device, mount, stats in info.get("disks", []):
+        if not _hidden_disk((device, mount, stats), hidden):
+            rows.append((f"Disk ({device})", stats))
 
     if info.get("locale_info") is not None:
-        print(f"{label('Locale')}{info['locale_info']}")
-
+        rows.append(("Locale", info["locale_info"]))
     if info.get("battery") is not None:
-        print(f"{label('Battery')}{info['battery']}")
+        rows.append(("Battery", info["battery"]))
+    return rows
+
+
+def _make_label(cfg: dict, no_color: bool):
+    separator = cfg["separator"]
+    if no_color:
+        def label(text):
+            return f"{text}{separator}"
+        return label
+
+    accent = color.resolve(cfg["accent"])
+    bold = "\033[1m" if cfg["bold"] else ""
+
+    def label(text):
+        return f"{accent}{bold}{text}\033[0m{separator}"
+    return label
+
+
+def _print_swatch() -> None:
+    print("")
+    for value in color.Colors:
+        print(f"{value.value}███", end="")
+    print()
+    for value in color.IntenseColors:
+        print(f"{value.value}███", end="")
+    print()
+
+
+def _render(info: dict, cfg: dict, no_color: bool) -> None:
+    label = _make_label(cfg, no_color)
+    header = "" if no_color else color.resolve(cfg["accent"])
+    header_bold = "\033[1m" if header and cfg["bold"] else ""
+    who = f"{info['username']}@{info['hostname']}"
+
+    print("")
+    print(f"{header}{header_bold}{who}")
+    print("=" * len(who))
+    for name, value in _collect_rows(info, cfg):
+        print(f"{label(name)}{value}")
 
     if cfg["show_swatch"] and not no_color:
-        print("")
-        for color_value in color.Colors:
-            print(f"{color_value.value}███", end='')
-        print()
-        for color_value in color.IntenseColors:
-            print(f"{color_value.value}███", end='')
-        print()
+        _print_swatch()
 
     print("\n")
 
@@ -116,6 +127,7 @@ def main(argv=None) -> int:
                         help="disable ANSI colors (also respects the NO_COLOR env var)")
     args = parser.parse_args(argv)
 
+    _configure_stdout()
     no_color = args.no_color or bool(os.environ.get("NO_COLOR"))
     cfg = config.load(args.config)
 

@@ -1,17 +1,10 @@
 """Platform dispatch and helpers shared by all providers."""
-import datetime
 import getpass
 import platform
 import subprocess
 
 
 def _detect_system() -> str:
-    """Map platform.system() to "windows" or "linux".
-
-    MSYS2/Cygwin Python builds report themselves as MSYS_NT*/CYGWIN_NT*/MINGW*_NT*
-    but expose a POSIX view of the world, so they share the Linux provider.
-    Other platforms, including macOS, are unsupported by design.
-    """
     system = platform.system()
     if system == "Windows":
         return "windows"
@@ -23,8 +16,7 @@ def _detect_system() -> str:
 SYSTEM = _detect_system()
 
 
-def _run(command: list[str]) -> str | None:
-    """Run a command without a shell, return stripped stdout or None."""
+def run_command(command: list[str]) -> str | None:
     try:
         result = subprocess.run(command, capture_output=True)
     except OSError:
@@ -34,7 +26,7 @@ def _run(command: list[str]) -> str | None:
     return result.stdout.decode("utf-8", errors="replace").strip()
 
 
-def _read_file(path: str) -> str | None:
+def read_file(path: str) -> str | None:
     try:
         with open(path, encoding="utf-8", errors="replace") as handle:
             return handle.read().strip() or None
@@ -42,7 +34,7 @@ def _read_file(path: str) -> str | None:
         return None
 
 
-def byte_convert(amount) -> str:
+def byte_convert(amount: float) -> str:
     if amount == 0:
         return "0 B"
     sizes = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"]
@@ -51,6 +43,11 @@ def byte_convert(amount) -> str:
         amount /= 1024
         i += 1
     return f"{amount:.2f} {sizes[i]}"
+
+
+def format_usage(used: float, total: float) -> str:
+    percent = used / total * 100 if total else 0.0
+    return f"{byte_convert(used)} / {byte_convert(total)} ({percent:.1f}%)"
 
 
 def format_uptime(seconds: float) -> str:
@@ -86,4 +83,4 @@ if SYSTEM == "windows":
 elif SYSTEM == "linux":
     from .platforms import linux as provider
 else:
-    provider = None  # unsupported platform
+    provider = None

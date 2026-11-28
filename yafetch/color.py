@@ -32,5 +32,4 @@ for _color in IntenseColors:
 
 
 def resolve(name: str) -> str:
-    """ANSI code for a palette name, empty string if unknown."""
     return PALETTE.get((name or "").lower(), "")

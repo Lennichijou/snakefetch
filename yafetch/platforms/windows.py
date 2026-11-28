@@ -13,8 +13,15 @@ _k32 = ctypes.windll.kernel32
 _DISPLAY_CLASS = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"
 _BIOS_KEY = r"HARDWARE\DESCRIPTION\System\BIOS"
 _POWERSHELL_KEY = r"SOFTWARE\Microsoft\PowerShell\3\PowerShellEngine"
-
 _CENTRAL_CPU_KEY = r"HARDWARE\DESCRIPTION\System\CentralProcessor\0"
+
+_TH32CS_SNAPPROCESS = 2
+_INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
+_DRIVE_TYPES_WITH_MEDIA = {2, 3, 5}
+_BATTERY_FLAG_NONE = 0x80
+_BATTERY_PERCENT_UNKNOWN = 255
+_LOCALE_NAME_MAX_LENGTH = 85
+_MAX_PATH = 260
 
 
 def _registry_string(root: int, path: str, value_name: str) -> str | None:
@@ -27,8 +34,6 @@ def _registry_string(root: int, path: str, value_name: str) -> str | None:
         return value.strip()
     return None
 
-
-# --- optional fallback: one PowerShell process when registry misses hardware ---
 
 POWERSHELL_ARGS = ["powershell", "-NoProfile", "-NonInteractive", "-Command"]
 _CIM_KEYS = ("GPU", "VENDOR", "PRODUCT")
@@ -47,7 +52,7 @@ def _cim() -> dict[str, str]:
     global _cim_cache
     if _cim_cache is None:
         _cim_cache = {}
-        raw = core._run(POWERSHELL_ARGS + [_CIM_SCRIPT])
+        raw = core.run_command(POWERSHELL_ARGS + [_CIM_SCRIPT])
         if raw:
             for line in raw.splitlines():
                 if "::|::" in line:
@@ -55,9 +60,6 @@ def _cim() -> dict[str, str]:
                     if key in _CIM_KEYS:
                         _cim_cache[key] = value
     return _cim_cache
-
-
-# --- hardware ---
 
 
 @cache
@@ -102,9 +104,6 @@ def motherboard_name() -> str | None:
     return _cim().get("PRODUCT") or None
 
 
-# --- system state via WinAPI ---
-
-
 class _MEMORYSTATUSEX(ctypes.Structure):
     _fields_ = [
         ("dwLength", ctypes.c_uint32),
@@ -146,29 +145,24 @@ def ram_usage() -> str:
     status = _MEMORYSTATUSEX()
     status.dwLength = ctypes.sizeof(status)
     _k32.GlobalMemoryStatusEx(ctypes.byref(status))
-    total = status.ullTotalPhys
-    used = total - status.ullAvailPhys
-    percent = used / total * 100 if total else 0.0
-    return f"{core.byte_convert(used)} / {core.byte_convert(total)} ({percent:.1f}%)"
+    return core.format_usage(status.ullTotalPhys - status.ullAvailPhys, status.ullTotalPhys)
+
+
+def _battery_state_label(ac_line_status: int) -> str:
+    if ac_line_status == 1:
+        return "AC Connected"
+    if ac_line_status == 0:
+        return "Discharging"
+    return "Unknown state"
 
 
 def battery_info() -> str | None:
     status = _SYSTEM_POWER_STATUS()
     if not _k32.GetSystemPowerStatus(ctypes.byref(status)):
         return None
-    if status.BatteryFlag & 0x80 or status.BatteryLifePercent == 255:
-        return None  # no battery
-    percents = f"{status.BatteryLifePercent}%"
-    if status.ACLineStatus == 1:
-        return f"{percents} [AC Connected]"
-    if status.ACLineStatus == 0:
-        return f"{percents} [Discharging]"
-    return f"{percents} [Unknown state]"
-
-
-# --- disks ---
-
-_DRIVE_TYPES = {2, 3, 5}  # removable, fixed, cdrom; network drives are skipped (slow)
+    if status.BatteryFlag & _BATTERY_FLAG_NONE or status.BatteryLifePercent == _BATTERY_PERCENT_UNKNOWN:
+        return None
+    return f"{status.BatteryLifePercent}% [{_battery_state_label(status.ACLineStatus)}]"
 
 
 def _logical_drives() -> list[str]:
@@ -188,7 +182,7 @@ def _fs_type(root: str) -> str:
 def disk_info() -> list[tuple[str, str, str]]:
     parts = []
     for root in _logical_drives():
-        if _k32.GetDriveTypeW(ctypes.c_wchar_p(root)) not in _DRIVE_TYPES:
+        if _k32.GetDriveTypeW(ctypes.c_wchar_p(root)) not in _DRIVE_TYPES_WITH_MEDIA:
             continue
         try:
             usage = shutil.disk_usage(root)
@@ -197,15 +191,12 @@ def disk_info() -> list[tuple[str, str, str]]:
         if usage.total == 0:
             continue
         percent = usage.used / usage.total * 100
-        text = core.format_disk_stats(
+        stats = core.format_disk_stats(
             core.byte_convert(usage.used), core.byte_convert(usage.total),
             percent, _fs_type(root),
         )
-        parts.append((root, root, text))
+        parts.append((root, root, stats))
     return parts
-
-
-# --- shell and locale ---
 
 
 class _PROCESSENTRY32W(ctypes.Structure):
@@ -219,17 +210,15 @@ class _PROCESSENTRY32W(ctypes.Structure):
         ("th32ParentProcessID", wintypes.DWORD),
         ("pcPriClassBase", ctypes.c_long),
         ("dwFlags", wintypes.DWORD),
-        ("szExeFile", ctypes.c_wchar * 260),
+        ("szExeFile", ctypes.c_wchar * _MAX_PATH),
     ]
 
 
-def _parent_process_name() -> str | None:
+def _process_table() -> dict[int, tuple[int, str]] | None:
     entry = _PROCESSENTRY32W()
     entry.dwSize = ctypes.sizeof(entry)
-    TH32CS_SNAPPROCESS = 2
-    INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
-    snapshot = _k32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
-    if snapshot == INVALID_HANDLE_VALUE or not snapshot:
+    snapshot = _k32.CreateToolhelp32Snapshot(_TH32CS_SNAPPROCESS, 0)
+    if snapshot == _INVALID_HANDLE_VALUE or not snapshot:
         return None
     table: dict[int, tuple[int, str]] = {}
     try:
@@ -239,9 +228,24 @@ def _parent_process_name() -> str | None:
             ok = _k32.Process32NextW(snapshot, ctypes.byref(entry))
     finally:
         _k32.CloseHandle(snapshot)
+    return table
+
+
+def _parent_process_name() -> str | None:
+    table = _process_table()
+    if table is None:
+        return None
     info = table.get(_k32.GetCurrentProcessId())
     parent = table.get(info[0]) if info else None
     return parent[1] if parent else None
+
+
+_SHELL_NAMES = ("cmd", "bash", "zsh", "fish", "nu")
+
+
+def _powershell_version() -> str | None:
+    version = _registry_string(winreg.HKEY_LOCAL_MACHINE, _POWERSHELL_KEY, "PowerShellVersion")
+    return f"PowerShell {version}" if version else None
 
 
 def shell_info() -> str | None:
@@ -250,17 +254,16 @@ def shell_info() -> str | None:
         return None
     name = parent[:-4] if parent.lower().endswith(".exe") else parent
     if name == "powershell":
-        version = _registry_string(winreg.HKEY_LOCAL_MACHINE, _POWERSHELL_KEY, "PowerShellVersion")
-        return f"PowerShell {version}" if version else None
+        return _powershell_version()
     if name == "pwsh":
-        return core._run(["pwsh", "--version"])
-    if name in ("cmd", "bash", "zsh", "fish", "nu"):
+        return core.run_command(["pwsh", "--version"])
+    if name in _SHELL_NAMES:
         return name
     return None
 
 
 def locale_info() -> str | None:
-    name = ctypes.create_unicode_buffer(85)  # LOCALE_NAME_MAX_LENGTH
+    name = ctypes.create_unicode_buffer(_LOCALE_NAME_MAX_LENGTH)
     if _k32.GetUserDefaultLocaleName(name, len(name)):
         return name.value or None
     return None
