@@ -8,8 +8,10 @@ requires Python 3.11+ (tested on 3.13)
 ```
 git clone https://github.com/Lennichijou/yafetch.git
 cd yafetch
-python -m yafetch
+pip install .
+yafetch
 ```
+or run without installing: `python -m yafetch`. For development: `pip install -e .`.
 
 ## Configuration
 config is optional TOML. location:

@@ -2,6 +2,7 @@
 import ctypes
 import platform
 import shutil
+import threading
 import winreg
 from ctypes import wintypes
 from functools import cache
@@ -46,20 +47,24 @@ _CIM_SCRIPT = (
     "Write-Output ('PRODUCT::|::' + $board.Product)"
 )
 _cim_cache: dict[str, str] | None = None
+_cim_lock = threading.Lock()
 
 
 def _cim() -> dict[str, str]:
     global _cim_cache
-    if _cim_cache is None:
-        _cim_cache = {}
-        raw = core.run_command(POWERSHELL_ARGS + [_CIM_SCRIPT])
-        if raw:
-            for line in raw.splitlines():
-                if "::|::" in line:
-                    key, _, value = line.partition("::|::")
-                    if key in _CIM_KEYS:
-                        _cim_cache[key] = value
-    return _cim_cache
+    with _cim_lock:
+        if _cim_cache is None:
+            cache: dict[str, str] = {}
+            raw = core.run_command(POWERSHELL_ARGS + [_CIM_SCRIPT])
+            if raw:
+                for line in raw.splitlines():
+                    if "::|::" in line:
+                        key, _, value = line.partition("::|::")
+                        if key in _CIM_KEYS:
+                            cache[key] = value
+            # Publish atomically: readers under the lock never see a partial dict.
+            _cim_cache = cache
+        return _cim_cache
 
 
 @cache
@@ -190,11 +195,7 @@ def disk_info() -> list[tuple[str, str, str]]:
             continue
         if usage.total == 0:
             continue
-        percent = usage.used / usage.total * 100
-        stats = core.format_disk_stats(
-            core.byte_convert(usage.used), core.byte_convert(usage.total),
-            percent, _fs_type(root),
-        )
+        stats = core.format_disk_stats(usage.used, usage.total, _fs_type(root))
         parts.append((root, root, stats))
     return parts
 

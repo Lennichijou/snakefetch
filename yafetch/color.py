@@ -29,6 +29,10 @@ for _color in Colors:
     PALETTE[_color.name.lower()] = _color.value
 for _color in IntenseColors:
     PALETTE[f"bright_{_color.name.lower()}"] = _color.value
+del _color
+
+BOLD = "\033[1m"
+RESET = "\033[0m"
 
 
 def resolve(name: str) -> str:

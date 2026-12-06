@@ -121,11 +121,7 @@ def disk_info() -> list[tuple[str, str, str]]:
         if usage.total == 0:
             continue
         seen.add(mount)
-        percent = usage.used / usage.total * 100
-        stats = core.format_disk_stats(
-            core.byte_convert(usage.used), core.byte_convert(usage.total),
-            percent, fstype,
-        )
+        stats = core.format_disk_stats(usage.used, usage.total, fstype)
         parts.append((device, mount, stats))
     return parts
 

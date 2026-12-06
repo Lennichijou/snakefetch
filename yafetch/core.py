@@ -62,8 +62,8 @@ def format_uptime(seconds: float) -> str:
     return f"{mins} min"
 
 
-def format_disk_stats(used: str, total: str, percent: float, fstype: str) -> str:
-    return f"{used} / {total} ({percent:.1f}%) - {fstype}"
+def format_disk_stats(used: float, total: float, fstype: str) -> str:
+    return f"{format_usage(used, total)} - {fstype}"
 
 
 def username() -> str:
