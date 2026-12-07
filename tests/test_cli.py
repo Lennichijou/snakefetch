@@ -1,12 +1,12 @@
 """Tests for CLI rendering via an injected fake provider (the seam)."""
 import pytest
 
-from yafetch import cli, config
+from snakefetch import cli, config
 
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch):
-    for var in ("YAFETCH_CONFIG", "NO_COLOR"):
+    for var in ("SNAKEFETCH_CONFIG", "NO_COLOR"):
         monkeypatch.delenv(var, raising=False)
 
 
@@ -95,7 +95,7 @@ def test_no_color_env_var_respected(tmp_path, capsys, monkeypatch):
 def test_warnings_printed_to_stderr(tmp_path, capsys):
     cfg = make_cfg(tmp_path, 'accent = "pink"\n')
     _, out, err = run(capsys, ["--no-color", "--config", cfg])
-    assert "yafetch: unknown color 'pink'" in err
+    assert "snakefetch: unknown color 'pink'" in err
 
 
 def test_unsupported_platform_returns_1(capsys, monkeypatch):
@@ -107,5 +107,5 @@ def test_unsupported_platform_returns_1(capsys, monkeypatch):
 
 
 def test_provider_conforms_to_protocol():
-    from yafetch.platforms import Provider
+    from snakefetch.platforms import Provider
     assert isinstance(FakeProvider(), Provider)

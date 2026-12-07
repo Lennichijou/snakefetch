@@ -3,7 +3,7 @@ import sys
 
 import pytest
 
-from yafetch import core
+from snakefetch import core
 
 
 @pytest.mark.parametrize(("amount", "expected"), [

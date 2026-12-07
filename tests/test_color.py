@@ -1,5 +1,5 @@
 """Tests for the ANSI palette."""
-from yafetch import color
+from snakefetch import color
 
 
 def test_resolve_exact():

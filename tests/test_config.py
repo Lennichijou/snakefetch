@@ -3,12 +3,12 @@ import os
 
 import pytest
 
-from yafetch import config
+from snakefetch import config
 
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch):
-    for var in ("YAFETCH_CONFIG", "APPDATA", "XDG_CONFIG_HOME", "NO_COLOR"):
+    for var in ("SNAKEFETCH_CONFIG", "APPDATA", "XDG_CONFIG_HOME", "NO_COLOR"):
         monkeypatch.delenv(var, raising=False)
 
 
@@ -30,7 +30,7 @@ def test_defaults_when_missing_file():
 
 def test_missing_auto_file_is_silent(tmp_path, monkeypatch):
     monkeypatch.setenv("APPDATA", str(tmp_path / "no-such-dir"))
-    cfg, warnings = config.load(None)  # no YAFETCH_CONFIG, default location absent
+    cfg, warnings = config.load(None)  # no SNAKEFETCH_CONFIG, default location absent
     assert cfg["accent"] == "magenta"
     assert warnings == []
 
@@ -96,10 +96,10 @@ def test_defaults_not_mutated_by_load(tmp_path):
 
 
 def test_config_path_explicit_wins(tmp_path, monkeypatch):
-    monkeypatch.setenv("YAFETCH_CONFIG", "ignored.toml")
+    monkeypatch.setenv("SNAKEFETCH_CONFIG", "ignored.toml")
     assert str(config.config_path(str(tmp_path / "real.toml"))).endswith("real.toml")
 
 
 def test_config_path_env_override(monkeypatch, tmp_path):
-    monkeypatch.setenv("YAFETCH_CONFIG", str(tmp_path / "env.toml"))
+    monkeypatch.setenv("SNAKEFETCH_CONFIG", str(tmp_path / "env.toml"))
     assert config.config_path(None) == tmp_path / "env.toml"

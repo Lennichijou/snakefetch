@@ -23,14 +23,14 @@ DEFAULTS = {
 def config_path(explicit: str | None) -> Path:
     if explicit:
         return Path(explicit)
-    override = os.environ.get("YAFETCH_CONFIG")
+    override = os.environ.get("SNAKEFETCH_CONFIG")
     if override:
         return Path(override)
     if os.name == "nt":
-        return Path(os.environ.get("APPDATA", "~")).expanduser() / "yafetch" / "config.toml"
+        return Path(os.environ.get("APPDATA", "~")).expanduser() / "snakefetch" / "config.toml"
     xdg = os.environ.get("XDG_CONFIG_HOME")
     base = Path(xdg) if xdg else Path.home() / ".config"
-    return base / "yafetch" / "config.toml"
+    return base / "snakefetch" / "config.toml"
 
 
 def _copy_bool(raw: dict, cfg: dict, key: str) -> None:
@@ -84,7 +84,7 @@ def load(explicit: str | None) -> tuple[dict, list[str]]:
     try:
         raw = tomllib.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        if explicit or os.environ.get("YAFETCH_CONFIG"):
+        if explicit or os.environ.get("SNAKEFETCH_CONFIG"):
             warnings.append(f"config not found: {path}")
         return cfg, warnings
     except tomllib.TOMLDecodeError as exc:

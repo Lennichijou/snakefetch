@@ -3,7 +3,7 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "yafetch"
+name = "snakefetch"
 dynamic = ["version"]
 description = "yet another fetch app, written in Python"
 readme = "README.md"
@@ -19,13 +19,13 @@ classifiers = [
 ]
 
 [project.scripts]
-yafetch = "yafetch.cli:main"
+snakefetch = "snakefetch.cli:main"
 
 [project.optional-dependencies]
 test = ["pytest"]
 
 [tool.setuptools]
-packages = ["yafetch", "yafetch.platforms"]
+packages = ["snakefetch", "snakefetch.platforms"]
 
 [tool.setuptools.dynamic]
-version = { attr = "yafetch.__version__" }
+version = { attr = "snakefetch.__version__" }

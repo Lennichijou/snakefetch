@@ -3,8 +3,8 @@ import threading
 
 import pytest
 
-windows = pytest.importorskip("yafetch.platforms.windows", reason="Windows-only provider")
-from yafetch import core  # noqa: E402
+windows = pytest.importorskip("snakefetch.platforms.windows", reason="Windows-only provider")
+from snakefetch import core  # noqa: E402
 
 
 @pytest.fixture(autouse=True)

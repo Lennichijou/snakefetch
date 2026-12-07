@@ -1,4 +1,4 @@
-"""ANSI palette for yafetch."""
+"""ANSI palette for snakefetch."""
 from enum import Enum
 
 

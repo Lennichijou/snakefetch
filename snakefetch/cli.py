@@ -127,7 +127,7 @@ def _render(info: dict, cfg: dict, no_color: bool, rows: list[Row]) -> None:
 
 
 def main(argv=None, provider=None) -> int:
-    parser = argparse.ArgumentParser(prog="yafetch", description="yet another fetch app")
+    parser = argparse.ArgumentParser(prog="snakefetch", description="yet another fetch app")
     parser.add_argument("--config", help="path to config.toml (default: auto)")
     parser.add_argument("--no-color", action="store_true",
                         help="disable ANSI colors (also respects the NO_COLOR env var)")
@@ -136,13 +136,13 @@ def main(argv=None, provider=None) -> int:
     _configure_stdout()
     provider = provider if provider is not None else core.provider
     if provider is None:
-        print(f"yafetch: unsupported platform: {core.SYSTEM}", file=sys.stderr)
+        print(f"snakefetch: unsupported platform: {core.SYSTEM}", file=sys.stderr)
         return 1
 
     no_color = args.no_color or bool(os.environ.get("NO_COLOR"))
     cfg, warnings = config.load(args.config)
     for warning in warnings:
-        print(f"yafetch: {warning}", file=sys.stderr)
+        print(f"snakefetch: {warning}", file=sys.stderr)
 
     specs = _module_specs(provider)
     info = _gather(specs, cfg["modules"])
